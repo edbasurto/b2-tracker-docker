@@ -192,6 +192,14 @@ async def auto_delete_msg(msg):
         pass
 
 
+async def auto_delete_interaction(interaction: discord.Interaction):
+    try:
+        await asyncio.sleep(AUTO_DELETE_SECONDS)
+        await interaction.delete_original_response()
+    except Exception:
+        pass
+
+
 # --- VIEWS & MODALS ---
 
 class DibsApprovalView(discord.ui.View):
@@ -223,6 +231,7 @@ class DibsApprovalView(discord.ui.View):
     async def accept_dibs(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message("❌ Only the current channel owner can approve dibs.", ephemeral=True)
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
 
         now = int(time.time())
@@ -234,6 +243,7 @@ class DibsApprovalView(discord.ui.View):
                 except Exception:
                     pass
                 await interaction.response.send_message("❌ This channel is no longer active or yours.", ephemeral=True)
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             info.pop("pending_dib", None)
@@ -247,12 +257,13 @@ class DibsApprovalView(discord.ui.View):
                 except Exception:
                     pass
                 await interaction.response.send_message(f"ℹ️ <@{self.requester_id}> is already in the dibs queue for **Ch {self.ch_num}**.", ephemeral=True)
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             info["queue"].append(self.requester_id)
 
         await interaction.response.send_message(f"✅ <@{self.owner_id}> accepted dibs for <@{self.requester_id}> on **Ch {self.ch_num}**!", ephemeral=True)
-        asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+        asyncio.create_task(auto_delete_interaction(interaction))
 
         try:
             await interaction.message.delete()
@@ -266,6 +277,7 @@ class DibsApprovalView(discord.ui.View):
     async def decline_dibs(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message("❌ Only the current channel owner can decline dibs.", ephemeral=True)
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
 
         async with data_lock:
@@ -274,7 +286,7 @@ class DibsApprovalView(discord.ui.View):
                 info.pop("pending_dib", None)
 
         await interaction.response.send_message(f"❌ <@{self.owner_id}> declined dibs request from <@{self.requester_id}> for **Ch {self.ch_num}**.", ephemeral=True)
-        asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+        asyncio.create_task(auto_delete_interaction(interaction))
 
         try:
             await interaction.message.delete()
@@ -367,11 +379,11 @@ class CombinedDibsModal(discord.ui.Modal, title="Dibs Management"):
             ch = int(val)
             if ch < 1 or ch > TOTAL_CHANNELS:
                 await interaction.response.send_message(f"❌ Enter between 1 and {TOTAL_CHANNELS}.", ephemeral=True)
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
         except ValueError:
             await interaction.response.send_message("❌ Enter a valid channel number or 'cancel'.", ephemeral=True)
-            asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
 
         now = int(time.time())
@@ -382,34 +394,34 @@ class CombinedDibsModal(discord.ui.Modal, title="Dibs Management"):
                 if info.get("type") == "member":
                     if interaction.user.id in info.get("queue", []):
                         await interaction.response.send_message("❌ You already have active dibs on another channel! You can only hold one dib at a time.", ephemeral=True)
-                        asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                        asyncio.create_task(auto_delete_interaction(interaction))
                         return
                     if info.get("pending_dib") == interaction.user.id:
                         await interaction.response.send_message("❌ You already have a pending dibs request waiting for approval on another channel!", ephemeral=True)
-                        asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                        asyncio.create_task(auto_delete_interaction(interaction))
                         return
 
             info = channel_data.get(ch)
             if not info or info["end_time"] <= now or info["type"] == "non_member":
                 await interaction.response.send_message("ℹ️ Channel is unknown or non-member! Claim it directly.", ephemeral=True)
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             if info["user_id"] == interaction.user.id:
                 await interaction.response.send_message("❌ You already own this channel!", ephemeral=True)
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             if info.get("pending_dib"):
                 await interaction.response.send_message("⚠️ There is already a pending dibs request for this channel. Please wait until it is processed.", ephemeral=True)
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             info["pending_dib"] = interaction.user.id
             owner_id = info["user_id"]
 
         await interaction.response.send_message(f"⏳ Sent a dibs request to <@{owner_id}> for **Ch {ch}**.", ephemeral=True)
-        asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+        asyncio.create_task(auto_delete_interaction(interaction))
         await send_audit_log(f"🙋 <@{interaction.user.id}> requested dibs on **Ch {ch}** (Owned by <@{owner_id}>).")
 
         view = DibsApprovalView(ch, owner_id, interaction.user.id)
@@ -644,6 +656,7 @@ class HelperActionSelectView(discord.ui.View):
     async def select_action(self, interaction: discord.Interaction, select: discord.ui.Select):
         if not is_helper(interaction.user):
             await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this.", ephemeral=True)
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
 
         if select.values[0] == "clear":
@@ -691,13 +704,13 @@ class ChannelButton(discord.ui.Button):
             if current and current["end_time"] > now:
                 if current["type"] == "member" and current["user_id"] != interaction.user.id:
                     await interaction.response.send_message(f"⚠️ Ch {self.ch_num} is claimed. Use Dibs!", ephemeral=True)
-                    asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                    asyncio.create_task(auto_delete_interaction(interaction))
                     return
                 elif current["type"] == "non_member":
                     overrode_nm = current.get("name", "Non-Member")
                 elif current["type"] == "member" and current["user_id"] == interaction.user.id:
                     await interaction.response.send_message(f"ℹ️ You already hold Ch {self.ch_num}.", ephemeral=True)
-                    asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                    asyncio.create_task(auto_delete_interaction(interaction))
                     return
 
             for ch, info in list(channel_data.items()):
@@ -712,12 +725,11 @@ class ChannelButton(discord.ui.Button):
                 "queue": [],
             }
 
-        await interaction.response.send_message(f"🚇 <@{interaction.user.id}> claimed **Ch {self.ch_num}** for **{format_duration(DEFAULT_MINUTES)}**!")
-        try:
-            msg = await interaction.original_response()
-            asyncio.create_task(auto_delete_msg(msg))
-        except Exception:
-            pass
+        await interaction.response.send_message(
+            f"🚇 <@{interaction.user.id}> claimed **Ch {self.ch_num}** for **{format_duration(DEFAULT_MINUTES)}**!",
+            ephemeral=True
+        )
+        asyncio.create_task(auto_delete_interaction(interaction))
 
         extra_notes = []
         if prev_ch:
@@ -750,7 +762,7 @@ class EditTimerButton(discord.ui.Button):
         )
         if not user_ch:
             await interaction.response.send_message("❌ You don't have an active member channel claimed!", ephemeral=True)
-            asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
         await interaction.response.send_modal(EditTimerModal(user_ch))
 
@@ -779,7 +791,7 @@ class LeaveChannelButton(discord.ui.Button):
             )
             if not user_ch:
                 await interaction.response.send_message("❌ You don't have a member channel claimed.", ephemeral=True)
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+                asyncio.create_task(auto_delete_interaction(interaction))
                 return
 
             released_ch = user_ch
@@ -798,18 +810,18 @@ class LeaveChannelButton(discord.ui.Button):
                 del channel_data[released_ch]
 
         if next_user_id:
-            await interaction.response.send_message(f"🚪 <@{interaction.user.id}> released **Ch {released_ch}** ➡️ Automatically claimed by <@{next_user_id}> for **{format_duration(DEFAULT_MINUTES)}**!")
-            try:
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
-            except Exception:
-                pass
+            await interaction.response.send_message(
+                f"🚪 <@{interaction.user.id}> released **Ch {released_ch}** ➡️ Automatically claimed by <@{next_user_id}> for **{format_duration(DEFAULT_MINUTES)}**!",
+                ephemeral=True
+            )
+            asyncio.create_task(auto_delete_interaction(interaction))
             await send_audit_log(f"🚪 <@{interaction.user.id}> released **Ch {released_ch}** ➡️ Automatically passed to <@{next_user_id}> for **{format_duration(DEFAULT_MINUTES)}**.")
         else:
-            await interaction.response.send_message(f"🚪 <@{interaction.user.id}> released **Ch {released_ch}**.")
-            try:
-                asyncio.create_task(auto_delete_msg(await interaction.original_response()))
-            except Exception:
-                pass
+            await interaction.response.send_message(
+                f"🚪 <@{interaction.user.id}> released **Ch {released_ch}**.",
+                ephemeral=True
+            )
+            asyncio.create_task(auto_delete_interaction(interaction))
             await send_audit_log(f"🚪 <@{interaction.user.id}> released **Ch {released_ch}** (now unknown).")
 
         await update_tracker_message()
@@ -822,7 +834,7 @@ class HelperClearButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         if not is_helper(interaction.user):
             await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this.", ephemeral=True)
-            asyncio.create_task(auto_delete_msg(await interaction.original_response()))
+            asyncio.create_task(auto_delete_interaction(interaction))
             return
         await interaction.response.send_message("Select helper action:", view=HelperActionSelectView(), ephemeral=True)
 
@@ -909,6 +921,7 @@ async def on_ready():
 async def slash_b2(interaction: discord.Interaction):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** or Administrators can post the tracker.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -931,6 +944,7 @@ async def slash_b2(interaction: discord.Interaction):
     current_page = 1
     await save_data()
     await interaction.followup.send("✅ B2 Tracker posted successfully!", ephemeral=True)
+    asyncio.create_task(auto_delete_interaction(interaction))
     await send_audit_log(f"📋 [Staff] <@{interaction.user.id}> posted/reset the B2 tracker board in <#{msg.channel.id}>.")
 
 
@@ -939,10 +953,12 @@ async def slash_b2(interaction: discord.Interaction):
 async def slash_b2add(interaction: discord.Interaction, channel: int, member: discord.Member, minutes: int = DEFAULT_MINUTES):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this command.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         return
 
     if channel < 1 or channel > TOTAL_CHANNELS or minutes < 1:
         await interaction.response.send_message("❌ Invalid channel number or minutes.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -961,6 +977,7 @@ async def slash_b2add(interaction: discord.Interaction, channel: int, member: di
         }
 
     await interaction.followup.send(f"🛡️ Manually assigned **Ch {channel}** to {member.mention} for **{minutes}m**.", ephemeral=True)
+    asyncio.create_task(auto_delete_interaction(interaction))
     await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> manually assigned **Ch {channel}** to {member.mention} for **{minutes}m** via `/b2add`.")
     await update_tracker_message()
 
@@ -970,6 +987,7 @@ async def slash_b2add(interaction: discord.Interaction, channel: int, member: di
 async def slash_b2clear(interaction: discord.Interaction, channel: int):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this command.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -981,16 +999,19 @@ async def slash_b2clear(interaction: discord.Interaction, channel: int):
 
     if existed:
         await interaction.followup.send(f"🛡️ Cleared **Ch {channel}**.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> cleared **Ch {channel}** via `/b2clear`.")
         await update_tracker_message()
     else:
         await interaction.followup.send(f"ℹ️ **Ch {channel}** is already unknown.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
 
 
 @bot.tree.command(name="b2clearall", description="Reset all B2 channels to unknown.")
 async def slash_b2clearall(interaction: discord.Interaction):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this command.", ephemeral=True)
+        asyncio.create_task(auto_delete_interaction(interaction))
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -999,6 +1020,7 @@ async def slash_b2clearall(interaction: discord.Interaction):
         channel_data.clear()
 
     await interaction.followup.send("🛡️ All B2 channels reset to unknown.", ephemeral=True)
+    asyncio.create_task(auto_delete_interaction(interaction))
     await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> reset all B2 channels to unknown via `/b2clearall`.")
     await update_tracker_message()
 
