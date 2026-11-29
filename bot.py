@@ -13,7 +13,7 @@ import motor.motor_asyncio
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 MONGO_URI = os.environ.get("MONGO_URI")
 LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", 0))
-TEST_GUILD_ID = 1569151015536820224
+TEST_GUILD_ID = int(os.environ["GUILD_ID"])  # server where slash commands are registered
 TOTAL_CHANNELS = 40
 DEFAULT_MINUTES = 98
 HELPER_ROLE_NAME = "B2 Helper"
