@@ -154,7 +154,8 @@ def build_embed():
                 entry = f"**{ch}:** 🟢 {holder} <t:{info['end_time']}:R>{dib_str}"
             else:
                 name_label = info.get("name", "Non-Member")
-                entry = f"**{ch}:** 🔴 {name_label} <t:{info['end_time']}:R>"
+                reporter = f"<@{info['user_id']}>"
+                entry = f"**{ch}:** 🔴 {name_label} <t:{info['end_time']}:R> ({reporter})"
         else:
             if ch in channel_data:
                 del channel_data[ch]
