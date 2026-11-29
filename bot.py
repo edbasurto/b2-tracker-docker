@@ -141,8 +141,10 @@ def build_embed():
         color=discord.Color.green(),
     )
 
-    lines_left = []
-    lines_right = []
+    # Groups of 10 channels per field. Discord caps each embed field at 1024
+    # chars, and mentions/timestamps are long in raw form (~57 chars/line), so
+    # a 20-line field silently overflowed and dropped channels past ~17.
+    groups = {}
 
     for ch in range(1, TOTAL_CHANNELS + 1):
         info = channel_data.get(ch)
@@ -161,17 +163,26 @@ def build_embed():
                 del channel_data[ch]
             entry = f"**{ch}:** 🟠 *Unknown*"
 
-        if ch <= 20:
-            lines_left.append(entry)
-        else:
-            lines_right.append(entry)
+        groups.setdefault((ch - 1) // 10, []).append(entry)
 
-    embed.add_field(
-        name="Channels 1 – 20", value=trim_field_value(lines_left), inline=True
-    )
-    embed.add_field(
-        name="Channels 21 – 40", value=trim_field_value(lines_right), inline=True
-    )
+    def add_group(idx):
+        start = idx * 10 + 1
+        end = min(start + 9, TOTAL_CHANNELS)
+        embed.add_field(
+            name=f"Channels {start} – {end}",
+            value=trim_field_value(groups.get(idx, [])),
+            inline=True,
+        )
+
+    # Two columns: left = 1–10 then 11–20, right = 21–30 then 31–40.
+    # The blank non-inline field forces the second pair onto a new row.
+    half = (len(groups) + 1) // 2
+    for row in range(half):
+        if row:
+            embed.add_field(name="​", value="​", inline=False)
+        add_group(row)
+        if row + half in groups:
+            add_group(row + half)
     embed.set_footer(text="Timers automatically clear when they hit 0.")
     return embed
 
