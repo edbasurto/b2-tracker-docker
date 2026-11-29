@@ -1,0 +1,47 @@
+name: b2-tracker
+
+services:
+  b2-tracker:
+    build: .
+    image: b2-tracker:latest
+    container_name: b2-tracker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Uses the bundled mongo service unless MONGO_URI is set in .env
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      # Only reachable from this machine; point Uptime Kuma etc. at /health
+      - "127.0.0.1:8080:8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - autoheal=true
+
+  mongo:
+    image: mongo:7
+    container_name: b2-mongo
+    restart: unless-stopped
+    # No ports published: only the bot can reach it, over the compose network.
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mongo-data:
