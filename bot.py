@@ -150,12 +150,12 @@ def build_embed():
             if info["type"] == "member":
                 holder = f"<@{info['user_id']}>"
                 queue_list = info.get("queue", [])
-                dib_str = f" (Dibs: <@{queue_list[0]}>)" if queue_list else ""
+                dib_str = f" (Dibs <@{queue_list[0]}>)" if queue_list else ""
                 entry = f"**{ch}:** 🟢 {holder} <t:{info['end_time']}:R>{dib_str}"
             else:
-                name_label = info.get("name", "Non-Member")
+                name_label = info.get("name", "Non-Member")[:15]
                 reporter = f"<@{info['user_id']}>"
-                entry = f"**{ch}:** 🔴 {name_label} <t:{info['end_time']}:R> ({reporter})"
+                entry = f"**{ch}:** 🔴 {name_label} {reporter} <t:{info['end_time']}:R>"
         else:
             if ch in channel_data:
                 del channel_data[ch]
@@ -209,8 +209,8 @@ async def auto_delete_interaction(interaction: discord.Interaction):
     try:
         await asyncio.sleep(AUTO_DELETE_SECONDS)
         await interaction.delete_original_response()
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[auto_delete_interaction ERROR]: {type(e).__name__}: {e}")
 
 
 # --- VIEWS & MODALS ---
