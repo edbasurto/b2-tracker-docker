@@ -115,6 +115,20 @@ def format_duration(minutes: int) -> str:
     return f"{rem}m"
 
 
+def trim_field_value(lines: list[str], limit: int = 1024) -> str:
+    if not lines:
+        return "—"
+    out = []
+    total = 0
+    for line in lines:
+        sep = 1 if out else 0
+        if total + sep + len(line) > limit:
+            break
+        out.append(line)
+        total += sep + len(line)
+    return "\n".join(out) or "—"
+
+
 def build_embed():
     now = int(time.time())
     embed = discord.Embed(
@@ -122,8 +136,7 @@ def build_embed():
         description=(
             "Use the **Dropdown** to switch channel pages (**1–10**, **11–20**,"
             " **21–30**, **31–40**).\n"
-            "🟢 = Member Claimed | 🔴 = Non-Member Timer | 🟠 = Unknown\n"
-            "Click a **Channel Button** to claim it as a member, or use **Log Non-Member**!"
+            "🟢 = Member | 🔴 = Non-Member | 🟠 = Unknown"
         ),
         color=discord.Color.green(),
     )
@@ -137,16 +150,15 @@ def build_embed():
             if info["type"] == "member":
                 holder = f"<@{info['user_id']}>"
                 queue_list = info.get("queue", [])
-                queue_str = f" ➡️ *Dibs: <@{queue_list[0]}>*" if queue_list else ""
-                entry = f"**Ch {ch}:** 🟢 {holder} — expires <t:{info['end_time']}:R>{queue_str}"
+                dib_str = f" (Dibs: <@{queue_list[0]}>)" if queue_list else ""
+                entry = f"**{ch}:** 🟢 {holder} <t:{info['end_time']}:R>{dib_str}"
             else:
                 name_label = info.get("name", "Non-Member")
-                reporter = f"<@{info['user_id']}>"
-                entry = f"**Ch {ch}:** 🔴 {name_label} — expires <t:{info['end_time']}:R> *(reported by {reporter})*"
+                entry = f"**{ch}:** 🔴 {name_label} <t:{info['end_time']}:R>"
         else:
             if ch in channel_data:
                 del channel_data[ch]
-            entry = f"**Ch {ch}:** 🟠 *Unknown*"
+            entry = f"**{ch}:** 🟠 *Unknown*"
 
         if ch <= 20:
             lines_left.append(entry)
@@ -154,10 +166,10 @@ def build_embed():
             lines_right.append(entry)
 
     embed.add_field(
-        name="Channels 1 – 20", value="\n".join(lines_left) or "—", inline=True
+        name="Channels 1 – 20", value=trim_field_value(lines_left), inline=True
     )
     embed.add_field(
-        name="Channels 21 – 40", value="\n".join(lines_right) or "—", inline=True
+        name="Channels 21 – 40", value=trim_field_value(lines_right), inline=True
     )
     embed.set_footer(text="Timers automatically clear when they hit 0.")
     return embed
