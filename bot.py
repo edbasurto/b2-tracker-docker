@@ -158,7 +158,7 @@ def build_embed():
                 dib_str = f" (Dibs <@{queue_list[0]}>)" if queue_list else ""
                 entry = f"**{ch}:** 🟢 {holder} <t:{info['end_time']}:R>{dib_str}"
             else:
-                name_label = info.get("name", "Non-Member")[:9]
+                name_label = info.get("name", "Non-Member")[:15]
                 reporter = f"<@{info['user_id']}>"
                 entry = f"**{ch}:** 🔴 {name_label} {reporter} <t:{info['end_time']}:R>"
         else:
