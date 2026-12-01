@@ -16,21 +16,24 @@ LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", 0))
 TEST_GUILD_ID = int(os.environ["GUILD_ID"])  # server where slash commands are registered
 TOTAL_CHANNELS = 40
 DEFAULT_MINUTES = 98
-HELPER_ROLE_NAME = "B2 Helper"
+MAP_NAME = os.environ.get("MAP_NAME") or "B2"
+CMD = MAP_NAME.lower()
+TRACKER_TITLE = os.environ.get("TRACKER_TITLE") or "🚇 B2 Subway Line — Jr. Wraith Channel Tracker"
+HELPER_ROLE_NAME = os.environ.get("HELPER_ROLE") or f"{MAP_NAME} Helper"
 AUTO_DELETE_SECONDS = 5
 # ---------------------
 
 # --- MONGODB SETUP ---
 mongo_client = motor.motor_asyncio.AsyncIOMotorClient(MONGO_URI)
-db = mongo_client["b2_subway_db"]
-state_collection = db["b2_board_state"]
+db = mongo_client[f"{CMD}_subway_db"]
+state_collection = db[f"{CMD}_board_state"]
 
 # --- KEEP-ALIVE WEB SERVER ---
 app = Flask("")
 
 @app.route("/")
 def home():
-    return "B2 Subway Unified Tracker Bot is online with MongoDB!"
+    return f"{MAP_NAME} Subway Unified Tracker Bot is online with MongoDB!"
 
 def run_web():
     port = int(os.environ.get("PORT", 8080))
@@ -61,7 +64,7 @@ async def send_audit_log(text: str):
             log_channel = await bot.fetch_channel(LOG_CHANNEL_ID)
         if log_channel:
             now_ts = int(time.time())
-            await log_channel.send(f"<t:{now_ts}:T> [B2] {text}")
+            await log_channel.send(f"<t:{now_ts}:T> [{MAP_NAME}] {text}")
     except Exception as e:
         print(f"[Audit Log Error]: {e}")
 
@@ -132,7 +135,7 @@ def trim_field_value(lines: list[str], limit: int = 1024) -> str:
 def build_embed():
     now = int(time.time())
     embed = discord.Embed(
-        title="🚇 B2 Subway Line — Jr. Wraith Channel Tracker",
+        title=TRACKER_TITLE,
         description=(
             "Use the **Dropdown** to switch channel pages (**1–10**, **11–20**,"
             " **21–30**, **31–40**).\n"
@@ -929,19 +932,19 @@ async def on_ready():
         guild_obj = discord.Object(id=TEST_GUILD_ID)
         bot.tree.copy_global_to(guild=guild_obj)
         await bot.tree.sync(guild=guild_obj)
-        print(f"B2 Slash commands synced instantly to test guild ID: {TEST_GUILD_ID}")
+        print(f"{MAP_NAME} Slash commands synced instantly to test guild ID: {TEST_GUILD_ID}")
     except Exception as e:
-        print(f"Failed to sync B2 slash commands: {e}")
+        print(f"Failed to sync {MAP_NAME} slash commands: {e}")
 
     if not cleanup_expired.is_running():
         cleanup_expired.start()
-    print(f"B2 Bot logged in as {bot.user} with MongoDB persistence!")
+    print(f"{MAP_NAME} Bot logged in as {bot.user} with MongoDB persistence!")
     await update_tracker_message()
 
 
-# --- SLASH COMMANDS (B2) ---
+# --- SLASH COMMANDS ({MAP_NAME}) ---
 
-@bot.tree.command(name="b2", description="Post or reset the B2 channel tracker embed.")
+@bot.tree.command(name=CMD, description=f"Post or reset the {MAP_NAME} channel tracker embed.")
 async def slash_b2(interaction: discord.Interaction):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** or Administrators can post the tracker.", ephemeral=True)
@@ -967,12 +970,12 @@ async def slash_b2(interaction: discord.Interaction):
     global current_page
     current_page = 1
     await save_data()
-    await interaction.followup.send("✅ B2 Tracker posted successfully!", ephemeral=True)
+    await interaction.followup.send(f"✅ {MAP_NAME} Tracker posted successfully!", ephemeral=True)
     asyncio.create_task(auto_delete_interaction(interaction))
-    await send_audit_log(f"📋 [Staff] <@{interaction.user.id}> posted/reset the B2 tracker board in <#{msg.channel.id}>.")
+    await send_audit_log(f"📋 [Staff] <@{interaction.user.id}> posted/reset the {MAP_NAME} tracker board in <#{msg.channel.id}>.")
 
 
-@bot.tree.command(name="b2add", description="Manually assign a B2 channel to a member.")
+@bot.tree.command(name=f"{CMD}add", description=f"Manually assign a {MAP_NAME} channel to a member.")
 @app_commands.describe(channel="Channel number (1-40)", member="The member to assign", minutes="Duration in minutes (optional)")
 async def slash_b2add(interaction: discord.Interaction, channel: int, member: discord.Member, minutes: int = DEFAULT_MINUTES):
     if not is_helper(interaction.user):
@@ -1002,11 +1005,11 @@ async def slash_b2add(interaction: discord.Interaction, channel: int, member: di
 
     await interaction.followup.send(f"🛡️ Manually assigned **Ch {channel}** to {member.mention} for **{minutes}m**.", ephemeral=True)
     asyncio.create_task(auto_delete_interaction(interaction))
-    await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> manually assigned **Ch {channel}** to {member.mention} for **{minutes}m** via `/b2add`.")
+    await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> manually assigned **Ch {channel}** to {member.mention} for **{minutes}m** via `/{CMD}add`.")
     await update_tracker_message()
 
 
-@bot.tree.command(name="b2clear", description="Clear a specific B2 channel.")
+@bot.tree.command(name=f"{CMD}clear", description=f"Clear a specific {MAP_NAME} channel.")
 @app_commands.describe(channel="Channel number (1-40)")
 async def slash_b2clear(interaction: discord.Interaction, channel: int):
     if not is_helper(interaction.user):
@@ -1024,14 +1027,14 @@ async def slash_b2clear(interaction: discord.Interaction, channel: int):
     if existed:
         await interaction.followup.send(f"🛡️ Cleared **Ch {channel}**.", ephemeral=True)
         asyncio.create_task(auto_delete_interaction(interaction))
-        await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> cleared **Ch {channel}** via `/b2clear`.")
+        await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> cleared **Ch {channel}** via `/{CMD}clear`.")
         await update_tracker_message()
     else:
         await interaction.followup.send(f"ℹ️ **Ch {channel}** is already unknown.", ephemeral=True)
         asyncio.create_task(auto_delete_interaction(interaction))
 
 
-@bot.tree.command(name="b2clearall", description="Reset all B2 channels to unknown.")
+@bot.tree.command(name=f"{CMD}clearall", description=f"Reset all {MAP_NAME} channels to unknown.")
 async def slash_b2clearall(interaction: discord.Interaction):
     if not is_helper(interaction.user):
         await interaction.response.send_message(f"❌ Only **{HELPER_ROLE_NAME}** can use this command.", ephemeral=True)
@@ -1043,15 +1046,15 @@ async def slash_b2clearall(interaction: discord.Interaction):
     async with data_lock:
         channel_data.clear()
 
-    await interaction.followup.send("🛡️ All B2 channels reset to unknown.", ephemeral=True)
+    await interaction.followup.send(f"🛡️ All {MAP_NAME} channels reset to unknown.", ephemeral=True)
     asyncio.create_task(auto_delete_interaction(interaction))
-    await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> reset all B2 channels to unknown via `/b2clearall`.")
+    await send_audit_log(f"🛡️ [Staff] <@{interaction.user.id}> reset all {MAP_NAME} channels to unknown via `/{CMD}clearall`.")
     await update_tracker_message()
 
 
 # --- LEGACY TEXT COMMANDS (! PREFIX) ---
 
-@bot.command(name="startb2")
+@bot.command(name=f"start{CMD}")
 async def setup_b2_text(ctx):
     if not is_helper(ctx.author):
         try:
@@ -1083,10 +1086,10 @@ async def setup_b2_text(ctx):
     global current_page
     current_page = 1
     await save_data()
-    await send_audit_log(f"📋 [Staff] <@{ctx.author.id}> posted/reset the B2 tracker board in <#{msg.channel.id}> via `!startb2`.")
+    await send_audit_log(f"📋 [Staff] <@{ctx.author.id}> posted/reset the {MAP_NAME} tracker board in <#{msg.channel.id}> via `!start{CMD}`.")
 
 
-@bot.command(name="b2clear")
+@bot.command(name=f"{CMD}clear")
 async def clear_b2_ch(ctx, ch: int):
     if not is_helper(ctx.author):
         return
@@ -1099,14 +1102,14 @@ async def clear_b2_ch(ctx, ch: int):
         if existed:
             del channel_data[ch]
     if existed:
-        await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> cleared **Ch {ch}** via `!b2clear`.")
+        await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> cleared **Ch {ch}** via `!{CMD}clear`.")
         await update_tracker_message()
         await ctx.send(f"🛡️ Cleared **Ch {ch}**.", delete_after=5)
     else:
         await ctx.send(f"ℹ️ **Ch {ch}** is already unknown.", delete_after=5)
 
 
-@bot.command(name="b2clearall")
+@bot.command(name=f"{CMD}clearall")
 async def clear_all_b2(ctx):
     if not is_helper(ctx.author):
         return
@@ -1116,12 +1119,12 @@ async def clear_all_b2(ctx):
         pass
     async with data_lock:
         channel_data.clear()
-    await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> reset all B2 channels to unknown via `!b2clearall`.")
+    await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> reset all {MAP_NAME} channels to unknown via `!{CMD}clearall`.")
     await update_tracker_message()
-    await ctx.send("🛡️ All B2 channels reset to unknown.", delete_after=5)
+    await ctx.send(f"🛡️ All {MAP_NAME} channels reset to unknown.", delete_after=5)
 
 
-@bot.command(name="b2add")
+@bot.command(name=f"{CMD}add")
 async def add_b2_member(ctx, ch: int, minutes: int, member: discord.Member):
     if not is_helper(ctx.author):
         try:
@@ -1156,7 +1159,7 @@ async def add_b2_member(ctx, ch: int, minutes: int, member: discord.Member):
             "queue": [],
         }
 
-    await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> manually assigned **Ch {ch}** to {member.mention} for **{minutes}m** via `!b2add`.")
+    await send_audit_log(f"🛡️ [Staff] <@{ctx.author.id}> manually assigned **Ch {ch}** to {member.mention} for **{minutes}m** via `!{CMD}add`.")
     await update_tracker_message()
     try:
         await ctx.send(f"🛡️ Manually assigned **Ch {ch}** to {member.mention} for **{minutes}m**.", delete_after=5)

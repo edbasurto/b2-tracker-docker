@@ -1,34 +1,44 @@
 name: b2-tracker
 
+x-tracker: &tracker
+  build: .
+  image: subway-tracker:latest
+  restart: unless-stopped
+  depends_on:
+    mongo:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  labels:
+    - autoheal=true
+
 services:
   b2-tracker:
-    build: .
-    image: b2-tracker:latest
+    <<: *tracker
     container_name: b2-tracker
-    restart: unless-stopped
     env_file: .env
-    environment:
-      # Uses the bundled mongo service unless MONGO_URI is set in .env
-      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
-    depends_on:
-      mongo:
-        condition: service_healthy
     ports:
       # Only reachable from this machine; point Uptime Kuma etc. at /health
       - "127.0.0.1:8080:8080"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    labels:
-      - autoheal=true
+
+  b3-tracker:
+    <<: *tracker
+    container_name: b3-tracker
+    env_file: .env.b3
+    environment:
+      MAP_NAME: B3
+      TRACKER_TITLE: "🚇 B3 Subway Line — Wraith Channel Tracker"
+    ports:
+      - "127.0.0.1:8081:8080"
 
   mongo:
     image: mongo:7
     container_name: b2-mongo
     restart: unless-stopped
-    # No ports published: only the bot can reach it, over the compose network.
+    # No ports published: only the bots can reach it, over the compose network.
     volumes:
       - mongo-data:/data/db
     healthcheck:

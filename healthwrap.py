@@ -8,6 +8,9 @@ import time
 import discord
 from flask import jsonify
 
+# Blank MONGO_URI in the env file means the bundled mongo container
+os.environ["MONGO_URI"] = os.environ.get("MONGO_URI") or "mongodb://mongo:27017"
+
 import bot as tracker  # /app/bot.py from the upstream repo
 
 MAX_LATENCY_SECONDS = float(os.environ.get("HEALTH_MAX_LATENCY") or "10")
@@ -85,7 +88,7 @@ async def on_status_message(message: discord.Message):
     peak_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # KB on Linux
 
     embed = discord.Embed(
-        title=f"{_mark(s['healthy'])} B2 Tracker — {'Healthy' if s['healthy'] else 'Unhealthy'}",
+        title=f"{_mark(s['healthy'])} {tracker.MAP_NAME} Tracker — {'Healthy' if s['healthy'] else 'Unhealthy'}",
         color=discord.Color.green() if s["healthy"] else discord.Color.red(),
     )
     latency = f"{s['latency_ms']} ms" if s["latency_ms"] is not None else "n/a"
