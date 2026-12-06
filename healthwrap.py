@@ -15,6 +15,7 @@ from flask import jsonify
 os.environ["MONGO_URI"] = os.environ.get("MONGO_URI") or "mongodb://mongo:27017"
 
 import bot as tracker  # /app/bot.py from the upstream repo
+import failover
 
 MAX_LATENCY_SECONDS = float(os.environ.get("HEALTH_MAX_LATENCY") or "10")
 STATUS_COMMAND = (os.environ.get("STATUS_COMMAND") or "-status").lower()
@@ -81,6 +82,19 @@ def collect_status(mongo_ok, mongo_error=None):
     if last_err:
         status["last_interaction_error"] = last_err
     status["healthy"] = ready and latency_ok and loop_ok and mongo_ok and interactions_ok
+
+    if failover.ROLE != "off":
+        fo = failover.state
+        mono = time.monotonic()
+        info = {k: fo[k] for k in ("role", "node", "state", "lease_holder", "lease_expires_in")}
+        status["failover"] = info
+        if fo["state"] != "active":
+            # Waiting (or stepping down) is normal for a standby: healthy while the database is reachable.
+            info["db_reachable"] = fo["last_db_ok"] is not None and mono - fo["last_db_ok"] < 3 * failover.RENEW_EVERY
+            status["healthy"] = info["db_reachable"]
+        else:
+            info["lease_ok"] = fo["last_renew_ok"] is not None and mono - fo["last_renew_ok"] < 2 * failover.RENEW_EVERY + 5
+            status["healthy"] = status["healthy"] and info["lease_ok"]
     return status
 
 
@@ -143,6 +157,10 @@ async def on_status_message(message: discord.Message):
         embed.add_field(name="Last click error", value=f"`{s['last_interaction_error']}`", inline=False)
     if mongo_error:
         embed.add_field(name="MongoDB error", value=f"`{mongo_error[:1000]}`", inline=False)
+    if failover.ROLE != "off":
+        fo = failover.state
+        since = _fmt_uptime(int(time.time() - fo["active_since"])) if fo["active_since"] else "n/a"
+        embed.add_field(name="Node", value=f"{fo['node']} ({fo['role']}) · active {since}", inline=False)
     embed.set_footer(text=f"Container {socket.gethostname()}")
 
     await message.reply(embed=embed, mention_author=False)
@@ -155,7 +173,11 @@ if __name__ == "__main__":
     tracker.keep_alive()
     exit_code = 1
     try:
-        tracker.bot.run(tracker.BOT_TOKEN)
+        if failover.ROLE == "off":
+            tracker.bot.run(tracker.BOT_TOKEN)
+        else:
+            discord.utils.setup_logging()
+            asyncio.run(failover.run(tracker))
         exit_code = 0
     finally:
         os._exit(exit_code)

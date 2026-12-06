@@ -1,0 +1,5 @@
+# Standby node (droplet): no local MongoDB, both bots use Atlas.
+#   docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d
+services:
+  mongo:
+    profiles: ["localdb"]
