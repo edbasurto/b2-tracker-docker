@@ -188,7 +188,9 @@ async def _wait_for_lease(lease):
 async def _announce(tracker, previous_holder):
     if not previous_holder or previous_holder == NODE:
         return
-    await tracker.bot.wait_until_ready()
+    # wait_until_ready() raises if called before bot.start() has logged in, so poll instead.
+    while not tracker.bot.is_ready():
+        await asyncio.sleep(1)
     if ROLE == "standby":
         text = f"🔁 Failover: **{NODE}** took over (**{previous_holder}**'s lease expired)."
     else:

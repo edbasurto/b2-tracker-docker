@@ -20,14 +20,11 @@ async def fake_close():
     connected = False
     print("[fake] discord closed", flush=True)
 
-async def fake_wait_until_ready():
-    while not connected:
-        await asyncio.sleep(0.1)
-
 async def fake_audit(text):
     print(f"[audit] [{tracker.MAP_NAME}] {text}", flush=True)
 
-bot.start, bot.close, bot.wait_until_ready = fake_start, fake_close, fake_wait_until_ready
+# wait_until_ready is deliberately NOT faked: the real one raises before login, which a test must catch.
+bot.start, bot.close = fake_start, fake_close
 bot.is_ready = lambda: connected
 tracker.send_audit_log = fake_audit
 

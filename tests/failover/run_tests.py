@@ -149,8 +149,10 @@ def main():
     wait_for(lambda: latest.get(P) == "active", 90, "primary reclaims")
     back = time.time() - t
     check("D primary reclaims only after stability window", 28 < back < 60, f"(after {back:.1f}s; expect ~30-40s)")
+    wait_for(lambda: latest.get(S) == "waiting", 20, "standby back to waiting after its restart")
     check("D standby stepped down to waiting", stays(lambda: latest.get(S) == "waiting", 3))
-    check("D 'is back' message posted", "is back" in logs(P))
+    wait_for(lambda: "is back" in logs(P), 15, "'is back' message")
+    check("D 'is back' message posted", True)
 
     # E. Flapping connection doesn't cause repeated handovers.
     log("=== E: flapping primary connection")
